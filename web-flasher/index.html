@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Svitlobot — Web Flasher</title>
+  <style>
+    :root {
+      --bg: #0a0a0f;
+      --fg: #e8e8f0;
+      --muted: #6a6a7a;
+      --accent: #00ffc8;
+      --accent-dim: #00cc9f;
+      --accent-glow: rgba(0, 255, 200, 0.6);
+      --card: #12121a;
+      --border: #2a2a3a;
+      --error: #ff3366;
+      --error-glow: rgba(255, 51, 102, 0.5);
+      --success: #00ff88;
+      --warning: #ffaa00;
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f0f0f5;
+        --fg: #1a1a2e;
+        --muted: #6b6b7b;
+        --accent: #00aa88;
+        --accent-dim: #008866;
+        --accent-glow: rgba(0, 170, 136, 0.5);
+        --card: #ffffff;
+        --border: #d0d0e0;
+        --error: #cc0033;
+        --error-glow: rgba(204, 0, 51, 0.4);
+        --success: #00aa66;
+        --warning: #cc8800;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg); color: var(--fg);
+      display: flex; align-items: center; justify-content: center;
+      padding: 2rem 1rem;
+      background-image:
+        radial-gradient(ellipse 80% 50% at 50% -20%, var(--accent-glow), transparent),
+        radial-gradient(ellipse 60% 40% at 100% 100%, rgba(0, 255, 200, 0.15), transparent);
+    }
+    .card {
+      width: 100%; max-width: 480px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 2.5rem 2rem;
+      box-shadow:
+        0 0 0 1px var(--border),
+        0 8px 32px rgba(0,0,0,0.4),
+        inset 0 1px 0 rgba(255,255,255,0.05);
+      position: relative;
+      overflow: hidden;
+    }
+    .card::before {
+      content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+      background: linear-gradient(90deg, var(--accent), #00aaff, var(--accent));
+      background-size: 200% 100%;
+      animation: shimmer 3s linear infinite;
+    }
+    @keyframes shimmer { to { background-position: -200% 0; } }
+    h1 {
+      margin: 0 0 0.5rem; font-size: 1.75rem; font-weight: 700;
+      background: linear-gradient(135deg, var(--fg), var(--accent));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      background-clip: text;
+      text-align: center;
+      letter-spacing: -0.02em;
+    }
+    .subtitle {
+      color: var(--muted); font-size: 0.95rem; text-align: center;
+      margin-bottom: 2rem; line-height: 1.5;
+    }
+    .step {
+      display: none; opacity: 0; transform: translateY(10px);
+      transition: opacity 0.3s, transform 0.3s;
+    }
+    .step.active { display: block; opacity: 1; transform: translateY(0); }
+    .step-title { font-size: 1rem; font-weight: 600; margin-bottom: 1rem; color: var(--fg); }
+    .step-desc { color: var(--muted); font-size: 0.9rem; margin-bottom: 1.5rem; line-height: 1.6; }
+    .btn {
+      width: 100%; padding: 1rem 1.5rem;
+      font-size: 1rem; font-weight: 600; font-family: inherit;
+      color: var(--bg); background: var(--accent);
+      border: none; border-radius: 10px;
+      cursor: pointer;
+      transition: transform 0.15s, box-shadow 0.2s, background 0.2s;
+      box-shadow: 0 4px 16px var(--accent-glow);
+      margin-bottom: 0.75rem;
+    }
+    .btn:hover { background: var(--accent-dim); box-shadow: 0 6px 24px var(--accent-glow); }
+    .btn:active { transform: scale(0.98); box-shadow: 0 2px 8px var(--accent-glow); }
+    .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
+    .btn-secondary {
+      background: var(--border); box-shadow: none; color: var(--fg);
+    }
+    .btn-secondary:hover { background: var(--muted); }
+    .btn-danger { background: var(--error); box-shadow: 0 4px 16px var(--error-glow); }
+    .status {
+      padding: 1rem; border-radius: 10px; margin: 1rem 0;
+      font-size: 0.9rem; line-height: 1.6;
+      display: none;
+    }
+    .status.show { display: block; animation: fadeIn 0.3s; }
+    .status.info { background: rgba(0, 170, 255, 0.15); border: 1px solid #00aaff; color: #00ccff; }
+    .status.success { background: rgba(0, 255, 136, 0.15); border: 1px solid var(--success); color: var(--success); }
+    .status.error { background: rgba(255, 51, 102, 0.15); border: 1px solid var(--error); color: var(--error); }
+    .status.warning { background: rgba(255, 170, 0, 0.15); border: 1px solid var(--warning); color: var(--warning); }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
+    .progress-container {
+      height: 8px; background: var(--bg); border-radius: 4px; overflow: hidden;
+      display: none; margin: 1rem 0;
+    }
+    .progress-container.show { display: block; }
+    .progress-bar {
+      height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), #00aaff);
+      border-radius: 4px; transition: width 0.3s;
+    }
+    .progress-text { text-align: center; font-size: 0.85rem; color: var(--muted); margin-top: 0.5rem; }
+    .device-info {
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: 10px; padding: 1rem; margin: 1rem 0;
+      font-size: 0.85rem; display: none;
+    }
+    .device-info.show { display: block; }
+    .device-info-row { display: flex; justify-content: space-between; margin: 0.5rem 0; }
+    .device-info-label { color: var(--muted); }
+    .device-info-value { color: var(--fg); font-family: monospace; }
+    .footer {
+      margin-top: 2rem; text-align: center; font-size: 0.75rem; color: var(--muted);
+    }
+    .footer a { color: var(--accent); text-decoration: none; }
+    .footer a:hover { text-decoration: underline; }
+    .links { display: flex; gap: 1rem; justify-content: center; margin: 1rem 0; flex-wrap: wrap; }
+    .link-btn {
+      padding: 0.5rem 1rem; font-size: 0.85rem; color: var(--accent);
+      border: 1px solid var(--accent); border-radius: 8px;
+      text-decoration: none; transition: all 0.2s;
+    }
+    .link-btn:hover { background: var(--accent); color: var(--bg); }
+    .requirements { font-size: 0.8rem; color: var(--muted); margin-top: 1rem; }
+    .requirements li { margin: 0.25rem 0; }
+    @media (max-width: 480px) {
+      .card { padding: 1.5rem 1.25rem; }
+      h1 { font-size: 1.5rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Svitlobot</h1>
+    <p class="subtitle">Прошити ESP32-C3 SuperMini прошивкою Svitlobot</p>
+
+    <!-- Step 1: Connect -->
+    <div class="step active" id="step1">
+      <div class="step-title">Крок 1: Підключіть пристрій</div>
+      <div class="step-desc">
+        1. З'єднайте ESP32-C3 SuperMini з комп'ютером через USB-C кабель (повинен підтримувати передачу даних).<br>
+        2. Якщо пристрій не в режимі завантажувача: затисніть кнопку <strong>BOOT</strong>, натисніть і відпустіть <strong>RST</strong> (або вимкніть/уввімкніть живлення), потім відпустіть <strong>BOOT</strong>.<br>
+        3. Натисніть кнопку нижче для підключення.
+      </div>
+      <button class="btn" id="connectBtn" onclick="connect()">Підключитися</button>
+      <div class="status" id="connectStatus"></div>
+    </div>
+
+    <!-- Step 2: Device Info -->
+    <div class="step" id="step2">
+      <div class="step-title">Крок 2: Перевірте пристрій</div>
+      <div class="step-desc">
+        Підтвердьте, що вибрано правильний пристрій.
+      </div>
+      <div class="device-info" id="deviceInfo"></div>
+      <div class="status" id="deviceStatus"></div>
+      <button class="btn" id="flashBtn" onclick="startFlash()" disabled>Прошити Svitlobot</button>
+      <button class="btn btn-secondary" onclick="goBack()">Назад</button>
+    </div>
+
+    <!-- Step 3: Flashing -->
+    <div class="step" id="step3">
+      <div class="step-title">Крок 3: Прошивка</div>
+      <div class="step-desc" id="flashDesc">Завантаження прошивки...</div>
+      <div class="progress-container" id="progressContainer">
+        <div class="progress-bar" id="progressBar"></div>
+      </div>
+      <div class="progress-text" id="progressText">0%</div>
+      <div class="status" id="flashStatus"></div>
+    </div>
+
+    <!-- Step 4: Done -->
+    <div class="step" id="step4">
+      <div class="step-title">Готово!</div>
+      <div class="step-desc">
+        Прошивку успішно записано. Пристрій автоматично перезавантажиться.
+      </div>
+      <div class="status success show">
+        <strong>Успіх!</strong> Svitlobot готовий до використання.
+      </div>
+      <div class="requirements">
+        <strong>Наступні кроки:</strong>
+        <ul style="margin: 0.5rem 0; padding-left: 1.2rem;">
+          <li>Пристрій створить WiFi мережу <strong>"Svitlobot detector"</strong></li>
+          <li>Підключіться до неї та відкрийте <a href="http://192.168.4.1" target="_blank">http://192.168.4.1</a></li>
+          <li>Налаштуйте ваш WiFi та URL пінгу</li>
+        </ul>
+      </div>
+      <button class="btn" onclick="location.reload()">Прошити ще один</button>
+    </div>
+
+    <div class="links">
+      <a href="https://github.com/smscat/svitlobot" target="_blank" class="link-btn">GitHub</a>
+      <a href="https://github.com/smscat/svitlobot/releases" target="_blank" class="link-btn">Releases</a>
+      <a href="https://github.com/smscat/svitlobot/tree/main/docs" target="_blank" class="link-btn">Документація</a>
+    </div>
+
+    <div class="footer">
+      Svitlobot v1.0 &nbsp;|&nbsp;
+      <a href="https://github.com/smscat/svitlobot" target="_blank">GitHub</a> &nbsp;|&nbsp;
+      <a href="https://github.com/esphome/esp-web-tools" target="_blank">ESP Web Tools</a>
+    </div>
+  </div>
+
+  <script type="module">
+    import { ESPLoader } from 'https://cdn.jsdelivr.net/npm/esp-web-tools@10/dist/web/esp-loader.js';
+    import { ESPWebInstallButton } from 'https://cdn.jsdelivr.net/npm/esp-web-tools@10/dist/web/install-button.js';
+
+    // Custom implementation using esp-web-tools library
+    let loader = null;
+    let currentStep = 1;
+
+    const steps = ['step1', 'step2', 'step3', 'step4'];
+
+    function showStep(stepNum) {
+      currentStep = stepNum;
+      steps.forEach((id, i) => {
+        const el = document.getElementById(id);
+        if (i + 1 === stepNum) el.classList.add('active');
+        else el.classList.remove('active');
+      });
+    }
+
+    function goBack() { showStep(1); }
+
+    function setStatus(elId, message, type = 'info') {
+      const el = document.getElementById(elId);
+      el.textContent = message;
+      el.className = 'status show ' + type;
+    }
+
+    function clearStatus(elId) {
+      const el = document.getElementById(elId);
+      el.className = 'status';
+      el.textContent = '';
+    }
+
+    async function connect() {
+      const btn = document.getElementById('connectBtn');
+      const status = document.getElementById('connectStatus');
+      btn.disabled = true;
+      btn.textContent = 'Підключення...';
+      clearStatus('connectStatus');
+
+      try {
+        // Request port
+        const port = await navigator.serial.requestPort();
+        await port.open({ baudRate: 115200 });
+
+        // Create loader
+        loader = new ESPLoader(port, 921600);
+        await loader.connect();
+
+        const chipInfo = await loader.main.getChipDescription();
+        const mac = await loader.main.readMac();
+        const macStr = Array.from(mac).map(b => b.toString(16).padStart(2, '0')).join(':');
+
+        // Show device info
+        document.getElementById('deviceInfo').innerHTML = `
+          <div class="device-info-row"><span class="device-info-label">Чіп</span><span class="device-info-value">${chipInfo}</span></div>
+          <div class="device-info-row"><span class="device-info-label">MAC</span><span class="device-info-value">${macStr}</span></div>
+        `;
+        document.getElementById('deviceInfo').classList.add('show');
+        setStatus('deviceStatus', `Підключено: ${chipInfo} (${macStr})`, 'success');
+        document.getElementById('flashBtn').disabled = false;
+
+        showStep(2);
+      } catch (err) {
+        if (err.name === 'NotFoundError') {
+          setStatus('connectStatus', 'Порт не вибрано. Спробуйте знову.', 'error');
+        } else if (err.name === 'SecurityError') {
+          setStatus('connectStatus', 'Доступ заборонено. Дозвольте використання USB у налаштуваннях браузера.', 'error');
+        } else {
+          setStatus('connectStatus', 'Помилка: ' + err.message, 'error');
+        }
+        btn.disabled = false;
+        btn.textContent = 'Підключитися';
+      }
+    }
+
+    async function startFlash() {
+      const btn = document.getElementById('flashBtn');
+      btn.disabled = true;
+      showStep(3);
+
+      const progressContainer = document.getElementById('progressContainer');
+      const progressBar = document.getElementById('progressBar');
+      const progressText = document.getElementById('progressText');
+      const flashDesc = document.getElementById('flashDesc');
+      const flashStatus = document.getElementById('flashStatus');
+
+      progressContainer.classList.add('show');
+
+      try {
+        // Load manifest
+        const manifestUrl = 'manifest.json';
+        const manifestResp = await fetch(manifestUrl);
+        const manifest = await manifestResp.json();
+
+        const build = manifest.builds[0]; // ESP32-C3
+        const parts = build.parts;
+        const totalParts = parts.length;
+        let completedParts = 0;
+        let totalBytes = parts.reduce((sum, p) => sum + p.size, 0);
+        let writtenBytes = 0;
+
+        for (const part of parts) {
+          flashDesc.textContent = `Прошивка ${part.path.split('/').pop()} (${part.offset}...)`;
+          setStatus('flashStatus', `Завантаження ${part.path.split('/').pop()}...`, 'info');
+
+          const resp = await fetch(part.path);
+          const buffer = await resp.arrayBuffer();
+          const view = new Uint8Array(buffer);
+
+          // Write in chunks
+          const chunkSize = 4096;
+          for (let offset = 0; offset < view.length; offset += chunkSize) {
+            const chunk = view.slice(offset, offset + chunkSize);
+            await loader.writeFlash(chunk, part.offset + offset);
+            writtenBytes += chunk.length;
+            const percent = Math.round((writtenBytes / totalBytes) * 100);
+            progressBar.style.width = percent + '%';
+            progressText.textContent = `${percent}%`;
+          }
+
+          // Verify
+          setStatus('flashStatus', `Перевірка ${part.path.split('/').pop()}...`, 'info');
+          const verify = await loader.readFlash(part.offset, view.length);
+          if (!verify.equals(view)) {
+            throw new Error(`Перевірка не вдалася для ${part.path}`);
+          }
+
+          completedParts++;
+        }
+
+        setStatus('flashStatus', 'Всі частини записано та перевірено!', 'success');
+        flashDesc.textContent = 'Прошивка завершена. Пристрій перезавантажується...';
+
+        // Reset device
+        await loader.hardReset();
+
+        setTimeout(() => showStep(4), 1500);
+
+      } catch (err) {
+        setStatus('flashStatus', 'Помилка прошивки: ' + err.message, 'error');
+        flashDesc.textContent = 'Прошивка не вдалася. Дивіться деталі нижче.';
+        progressContainer.classList.remove('show');
+        btn.disabled = false;
+        showStep(2);
+      }
+    }
+
+    // Keyboard shortcuts
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && currentStep === 1) connect();
+      if (e.key === 'Enter' && currentStep === 2 && !document.getElementById('flashBtn').disabled) startFlash();
+      if (e.key === 'Escape') goBack();
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+# PlatformIO
+.pio/
+.pioenvs/
+.vscode/
+*.bin
+*.elf
+*.map
+
+# IDE
+.idea/
+.vs/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Build artifacts
+build/
+dist/
+
+# Ai
+SKILLS
+opencode.json

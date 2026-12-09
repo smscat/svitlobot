@@ -1,0 +1,85 @@
+name: Build and Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install PlatformIO
+        run: pip install platformio
+
+      - name: Build firmware
+        working-directory: ./firmware
+        run: pio run -e esp32c3-supermini
+
+      - name: Prepare artifacts
+        run: |
+          mkdir -p artifacts
+          cp .pio/build/esp32c3-supermini/firmware.bin artifacts/
+          cp .pio/build/esp32c3-supermini/bootloader.bin artifacts/
+          cp .pio/build/esp32c3-supermini/partitions.bin artifacts/
+          cp ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin artifacts/
+
+      - name: Generate manifest.json
+        run: |
+          cat > artifacts/manifest.json << 'EOF'
+          {
+            "name": "Svitlobot ESP32-C3",
+            "version": "${{ github.ref_name }}",
+            "new_install_prompt_erase": true,
+            "builds": [
+              {
+                "chipFamily": "ESP32-C3",
+                "parts": [
+                  { "path": "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/bootloader.bin", "offset": 0 },
+                  { "path": "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/partitions.bin", "offset": 32768 },
+                  { "path": "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/boot_app0.bin", "offset": 57344 },
+                  { "path": "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/firmware.bin", "offset": 65536 }
+                ]
+              }
+            ]
+          }
+          EOF
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v1
+        with:
+          files: |
+            artifacts/firmware.bin
+            artifacts/bootloader.bin
+            artifacts/partitions.bin
+            artifacts/boot_app0.bin
+            artifacts/manifest.json
+          generate_release_notes: true
+          draft: false
+          prerelease: false
+
+      - name: Update web-flasher manifest (GitHub Pages)
+        if: github.ref_type == 'tag'
+        run: |
+          # This would update the web-flasher/manifest.json for GitHub Pages
+          # Uncomment if you enable GitHub Pages for web-flasher
+          # cp artifacts/manifest.json web-flasher/manifest.json
+          # git config user.name "github-actions"
+          # git config user.email "github-actions@github.com"
+          # git add web-flasher/manifest.json
+          # git commit -m "Update manifest for ${{ github.ref_name }}" || true
+          # git push || true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
