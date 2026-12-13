@@ -276,7 +276,7 @@
         await port.open({ baudRate: 115200 });
 
         // Create loader
-        loader = new ESPLoader({ transport: port, baudrate: 921600 });
+        loader = new ESPLoader({ port, baudrate: 921600 });
         await loader.connect();
 
         const chipInfo = await loader.chip.getChipDescription(loader);
