@@ -271,9 +271,8 @@
       clearStatus('connectStatus');
 
       try {
-        // Request port
+        // Request port (ESPLoader opens it internally)
         const port = await navigator.serial.requestPort();
-        await port.open({ baudRate: 115200 });
 
         // Create loader
         loader = new ESPLoader({ port, baudrate: 921600 });
