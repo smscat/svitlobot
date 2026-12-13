@@ -25,7 +25,6 @@ jobs:
         run: pip install platformio
 
       - name: Build firmware
-        working-directory: ./firmware
         run: pio run -e esp32c3-supermini
 
       - name: Prepare artifacts
