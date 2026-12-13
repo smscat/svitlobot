@@ -318,9 +318,10 @@
       progressContainer.classList.add('show');
 
       try {
-        // Load manifest
-        const manifestUrl = 'manifest.json';
-        const manifestResp = await fetch(manifestUrl);
+        // Load manifest (no-store: GitHub Pages caches for 10 min, stale manifests
+        // still pointing at release URLs break flashing with CORS errors)
+        const manifestUrl = 'manifest.json?v=' + Date.now();
+        const manifestResp = await fetch(manifestUrl, { cache: 'no-store' });
         if (!manifestResp.ok) {
           throw new Error(`Manifest not found (${manifestResp.status}). Have you created a release yet?`);
         }
@@ -328,7 +329,6 @@
 
         const build = manifest.builds[0]; // ESP32-C3
         const parts = build.parts;
-        let writtenBytes = 0;
         let totalBytes = 0;
 
         // Prepare fileArray for writeFlash
@@ -337,52 +337,63 @@
           flashDesc.textContent = `Завантаження ${part.path.split('/').pop()}...`;
           setStatus('flashStatus', `Завантаження ${part.path.split('/').pop()}...`, 'info');
 
-          const resp = await fetch(part.path);
+          const resp = await fetch(part.path, { cache: 'no-store' });
           if (!resp.ok) {
             throw new Error(`Failed to download ${part.path}: ${resp.status} ${resp.statusText}`);
           }
           const buffer = await resp.arrayBuffer();
           const view = new Uint8Array(buffer);
           totalBytes += view.length;
-          fileArray.push({ data: view, address: part.offset });
+          fileArray.push({ data: view, address: part.offset, path: part.path });
         }
 
-        // Write all parts using writeFlash with fileArray
-        let fileIndex = 0;
+        // Write all parts using writeFlash with fileArray.
+        // flashMode/Freq/Size are 'keep' on purpose: any other value makes esptool-js
+        // rewrite the bootloader image header before writing, so the read-back
+        // verification below would never match the downloaded bytes.
         await loader.writeFlash({
           fileArray,
-          flashMode: 'qio',
-          flashFreq: '40m',
-          flashSize: 'detect',
+          flashMode: 'keep',
+          flashFreq: 'keep',
+          flashSize: 'keep',
           eraseAll: true,
           compress: true,
           reportProgress: (idx, written, total) => {
-            fileIndex = idx;
-            writtenBytes += written;
-            const percent = Math.round((writtenBytes / totalBytes) * 100);
+            // 'written' is cumulative for the current file and 'total' is its
+            // compressed size, so progress is computed per file, not summed up.
+            const current = fileArray[idx];
+            if (!current) return;
+            const doneBefore = fileArray
+              .slice(0, idx)
+              .reduce((sum, f) => sum + f.data.length, 0);
+            const fileFraction = total ? Math.min(written / total, 1) : 0;
+            const percent = Math.min(
+              99,
+              Math.round(((doneBefore + current.data.length * fileFraction) / totalBytes) * 100)
+            );
             progressBar.style.width = percent + '%';
             progressText.textContent = `${percent}%`;
-            const partName = parts[idx]?.path.split('/').pop() || '';
+            const partName = current.path.split('/').pop();
             flashDesc.textContent = `Прошивка ${partName}...`;
             setStatus('flashStatus', `Прошивка ${partName} (${percent}%)...`, 'info');
           }
         });
 
-        // Verify each part
-        for (const part of parts) {
-          flashDesc.textContent = `Перевірка ${part.path.split('/').pop()}...`;
-          setStatus('flashStatus', `Перевірка ${part.path.split('/').pop()}...`, 'info');
-          
-          const resp = await fetch(part.path);
-          const buffer = await resp.arrayBuffer();
-          const view = new Uint8Array(buffer);
-          
-          const verify = await loader.readFlash(part.offset, view.length);
-          if (!verify.equals(view)) {
-            throw new Error(`Перевірка не вдалася для ${part.path}`);
+        // Verify each part against the data we already downloaded
+        for (const file of fileArray) {
+          const name = file.path.split('/').pop();
+          flashDesc.textContent = `Перевірка ${name}...`;
+          setStatus('flashStatus', `Перевірка ${name}...`, 'info');
+
+          const verify = await loader.readFlash(file.address, file.data.length);
+          if (verify.length !== file.data.length ||
+              !verify.every((b, i) => b === file.data[i])) {
+            throw new Error(`Перевірка не вдалася для ${file.path}`);
           }
         }
 
+        progressBar.style.width = '100%';
+        progressText.textContent = '100%';
         setStatus('flashStatus', 'Всі частини записано та перевірено!', 'success');
         flashDesc.textContent = 'Прошивка завершена. Пристрій перезавантажується...';
 
