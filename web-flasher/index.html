@@ -276,12 +276,11 @@
         await port.open({ baudRate: 115200 });
 
         // Create loader
-        loader = new ESPLoader(port, 921600);
+        loader = new ESPLoader({ transport: port, baudrate: 921600 });
         await loader.connect();
 
-        const chipInfo = await loader.main.getChipDescription();
-        const mac = await loader.main.readMac();
-        const macStr = Array.from(mac).map(b => b.toString(16).padStart(2, '0')).join(':');
+        const chipInfo = await loader.chip.getChipDescription(loader);
+        const macStr = await loader.chip.readMac(loader);
 
         // Show device info
         document.getElementById('deviceInfo').innerHTML = `
@@ -330,13 +329,13 @@
 
         const build = manifest.builds[0]; // ESP32-C3
         const parts = build.parts;
-        const totalParts = parts.length;
-        let completedParts = 0;
-        let totalBytes = parts.reduce((sum, p) => sum + p.size, 0);
         let writtenBytes = 0;
+        let totalBytes = 0;
 
+        // Prepare fileArray for writeFlash
+        const fileArray = [];
         for (const part of parts) {
-          flashDesc.textContent = `Прошивка ${part.path.split('/').pop()} (${part.offset}...)`;
+          flashDesc.textContent = `Завантаження ${part.path.split('/').pop()}...`;
           setStatus('flashStatus', `Завантаження ${part.path.split('/').pop()}...`, 'info');
 
           const resp = await fetch(part.path);
@@ -345,33 +344,51 @@
           }
           const buffer = await resp.arrayBuffer();
           const view = new Uint8Array(buffer);
+          totalBytes += view.length;
+          fileArray.push({ data: view, address: part.offset });
+        }
 
-          // Write in chunks
-          const chunkSize = 4096;
-          for (let offset = 0; offset < view.length; offset += chunkSize) {
-            const chunk = view.slice(offset, offset + chunkSize);
-            await loader.writeFlash(chunk, part.offset + offset);
-            writtenBytes += chunk.length;
+        // Write all parts using writeFlash with fileArray
+        let fileIndex = 0;
+        await loader.writeFlash({
+          fileArray,
+          flashMode: 'qio',
+          flashFreq: '40m',
+          flashSize: 'detect',
+          eraseAll: true,
+          compress: true,
+          reportProgress: (idx, written, total) => {
+            fileIndex = idx;
+            writtenBytes += written;
             const percent = Math.round((writtenBytes / totalBytes) * 100);
             progressBar.style.width = percent + '%';
             progressText.textContent = `${percent}%`;
+            const partName = parts[idx]?.path.split('/').pop() || '';
+            flashDesc.textContent = `Прошивка ${partName}...`;
+            setStatus('flashStatus', `Прошивка ${partName} (${percent}%)...`, 'info');
           }
+        });
 
-          // Verify
+        // Verify each part
+        for (const part of parts) {
+          flashDesc.textContent = `Перевірка ${part.path.split('/').pop()}...`;
           setStatus('flashStatus', `Перевірка ${part.path.split('/').pop()}...`, 'info');
+          
+          const resp = await fetch(part.path);
+          const buffer = await resp.arrayBuffer();
+          const view = new Uint8Array(buffer);
+          
           const verify = await loader.readFlash(part.offset, view.length);
           if (!verify.equals(view)) {
             throw new Error(`Перевірка не вдалася для ${part.path}`);
           }
-
-          completedParts++;
         }
 
         setStatus('flashStatus', 'Всі частини записано та перевірено!', 'success');
         flashDesc.textContent = 'Прошивка завершена. Пристрій перезавантажується...';
 
         // Reset device
-        await loader.hardReset();
+        await loader.after('hard_reset');
 
         setTimeout(() => showStep(4), 1500);
 
