@@ -167,7 +167,7 @@
         2. Якщо пристрій не в режимі завантажувача: затисніть кнопку <strong>BOOT</strong>, натисніть і відпустіть <strong>RST</strong> (або вимкніть/уввімкніть живлення), потім відпустіть <strong>BOOT</strong>.<br>
         3. Натисніть кнопку нижче для підключення.
       </div>
-      <button class="btn" id="connectBtn" onclick="connect()">Підключитися</button>
+      <button class="btn" id="connectBtn">Підключитися</button>
       <div class="status" id="connectStatus"></div>
     </div>
 
@@ -179,8 +179,8 @@
       </div>
       <div class="device-info" id="deviceInfo"></div>
       <div class="status" id="deviceStatus"></div>
-      <button class="btn" id="flashBtn" onclick="startFlash()" disabled>Прошити Svitlobot</button>
-      <button class="btn btn-secondary" onclick="goBack()">Назад</button>
+      <button class="btn" id="flashBtn" disabled>Прошити Svitlobot</button>
+      <button class="btn btn-secondary" id="backBtn">Назад</button>
     </div>
 
     <!-- Step 3: Flashing -->
@@ -229,7 +229,6 @@
 
   <script type="module">
     import { ESPLoader } from 'https://cdn.jsdelivr.net/npm/esp-web-tools@10/dist/web/esp-loader.js';
-    import { ESPWebInstallButton } from 'https://cdn.jsdelivr.net/npm/esp-web-tools@10/dist/web/install-button.js';
 
     // Custom implementation using esp-web-tools library
     let loader = null;
@@ -259,6 +258,10 @@
       el.className = 'status';
       el.textContent = '';
     }
+
+    // Expose functions globally for inline onclick handlers
+    window.showStep = showStep;
+    window.goBack = goBack;
 
     async function connect() {
       const btn = document.getElementById('connectBtn');
@@ -320,6 +323,9 @@
         // Load manifest
         const manifestUrl = 'manifest.json';
         const manifestResp = await fetch(manifestUrl);
+        if (!manifestResp.ok) {
+          throw new Error(`Manifest not found (${manifestResp.status}). Have you created a release yet?`);
+        }
         const manifest = await manifestResp.json();
 
         const build = manifest.builds[0]; // ESP32-C3
@@ -334,6 +340,9 @@
           setStatus('flashStatus', `Завантаження ${part.path.split('/').pop()}...`, 'info');
 
           const resp = await fetch(part.path);
+          if (!resp.ok) {
+            throw new Error(`Failed to download ${part.path}: ${resp.status} ${resp.statusText}`);
+          }
           const buffer = await resp.arrayBuffer();
           const view = new Uint8Array(buffer);
 
@@ -374,6 +383,11 @@
         showStep(2);
       }
     }
+
+    // Event listeners (replaces inline onclick)
+    document.getElementById('connectBtn').addEventListener('click', connect);
+    document.getElementById('flashBtn').addEventListener('click', startFlash);
+    document.getElementById('backBtn').addEventListener('click', goBack);
 
     // Keyboard shortcuts
     document.addEventListener('keydown', (e) => {
