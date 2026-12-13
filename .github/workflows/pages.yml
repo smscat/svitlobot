@@ -21,6 +21,25 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4.2.2
 
+      - name: Set up Python
+        uses: actions/setup-python@v5.3.0
+        with:
+          python-version: '3.11'
+
+      - name: Install PlatformIO
+        run: pip install platformio
+
+      - name: Build firmware
+        run: pio run -e esp32c3-supermini
+
+      - name: Copy binaries into web-flasher
+        run: |
+          mkdir -p web-flasher/firmware
+          cp .pio/build/esp32c3-supermini/firmware.bin web-flasher/firmware/
+          cp .pio/build/esp32c3-supermini/bootloader.bin web-flasher/firmware/
+          cp .pio/build/esp32c3-supermini/partitions.bin web-flasher/firmware/
+          cp ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin web-flasher/firmware/
+
       - name: Setup Pages
         uses: actions/configure-pages@v5
 
